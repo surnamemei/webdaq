@@ -81,6 +81,7 @@ const knobs: [
   ],
 ]
 function ui() {
+  el('series').setAttribute('href', 'https://surnamemei.github.io/groundinglab/series/?lang=' + t('zh', 'en'))
   document.documentElement.lang = en ? 'en' : 'zh-CN'
   document.querySelectorAll<HTMLElement>('[data-en]').forEach((a) => {
     a.dataset.zh ??= a.textContent!

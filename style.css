@@ -235,7 +235,13 @@ details {
 summary {
   cursor: pointer;
 }
+#series {
+  color: #63e5cf;
+  font: 14px system-ui, sans-serif;
+  text-underline-offset: 3px;
+}
 footer {
+  flex-wrap: wrap;
   padding: 20px 0;
   font-size: 10px;
 }
