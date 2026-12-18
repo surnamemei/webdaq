@@ -1,0 +1,20 @@
+{
+  "name": "webdaq",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "postbuild": "node offline.mjs",
+    "test": "node tests.mjs",
+    "smoke": "node smoke.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  }
+}

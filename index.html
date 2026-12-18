@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>WebDAQ · Reliability at the Limits</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <b
+          ><svg width="35" height="32" viewBox="0 0 35 32" aria-hidden="true">
+            <path
+              d="M0 17H7L12 5L18 27L23 11L27 17H35"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3"
+            /></svg
+          >WebDAQ</b
+        ><small>RELIABILITY AT THE LIMITS</small><i></i
+        ><button id="lang">EN</button><button id="bin">↓ BIN</button
+        ><button id="csv">↓ CSV</button>
+      </header>
+      <section>
+        <div>
+          <div class="eyebrow" data-en="● VIRTUAL REPLAY  /  SYNTHETIC">
+            ● 虚拟回放 / 合成信号
+          </div>
+          <h1 data-en="Acquisition reliability lab">采集链路可靠性实验室</h1>
+        </div>
+        <i></i>
+        <nav id="presets"></nav>
+      </section>
+      <div id="metrics" aria-live="polite"></div>
+      <article>
+        <div class="plots">
+          <div class="card">
+            <div class="bar">
+              <h2 data-en="Waveforms">时域波形</h2>
+              <select id="bank" aria-label="通道组 / Channel bank"></select
+              ><i></i
+              ><label
+                ><input id="ref" type="checkbox" checked /><span data-en="Ideal"
+                  >理想参考</span
+                ></label
+              ><button id="play"></button>
+            </div>
+            <canvas id="scope" aria-label="4 channels · µV" role="img"></canvas>
+            <div class="bar note">
+              <span id="window"></span><i></i
+              ><span class="loss" data-en="▌Loss">▌丢包</span
+              ><span class="crc" data-en="▌CRC error">▌CRC 错包</span
+              ><span class="clip" data-en="● Rail">● 触顶</span>
+            </div>
+            <canvas id="track" aria-hidden="true"></canvas
+            ><input
+              type="range"
+              min="0"
+              max="750"
+              id="seek"
+              value="0"
+              aria-label="回放位置 / Seek"
+            />
+          </div>
+          <div class="card">
+            <div class="bar">
+              <h2 data-en="Power spectrum">功率谱密度</h2>
+              <select
+                id="channel"
+                aria-label="频谱通道 / Spectrum channel"
+              ></select
+              ><i></i
+              ><label
+                ><input type="checkbox" id="filter" /><span
+                  data-en="50 Hz notch"
+                  >50 Hz 陷波</span
+                ></label
+              >
+            </div>
+            <canvas
+              id="spec"
+              role="img"
+              aria-label="PSD · dB re 1 µV²/Hz"
+            ></canvas>
+            <div class="bar note">
+              <span>0–125 Hz · Hann · 4 s · 0.25 Hz</span><i></i
+              ><strong id="power"></strong>
+            </div>
+          </div>
+        </div>
+        <aside class="card">
+          <div class="bar">
+            <h2 data-en="Fault injection">故障注入</h2>
+            <i></i><button id="reset" data-en="Reset">清零</button>
+          </div>
+          <div id="knobs"></div>
+          <div class="read">
+            <b data-en="What to watch">观察要点</b>
+            <p id="hint"></p>
+          </div>
+        </aside>
+      </article>
+      <details>
+        <summary data-en="Protocol, metrics & limitations">
+          协议、统计口径与实验限制
+        </summary>
+        <p
+          data-en="Synthetic NEXA v1 data frames only. 32 channels × 250 Hz, 128 bytes, signed int24, CRC-16/CCITT-FALSE. The same 1,000 frame slots replay in a loop. Loss and CRC faults occupy separate slots. Rail rate counts valid samples across all channels. Clock offset compares the first and last valid device timestamps with nominal elapsed time. Only timestamps drift."
+        >
+          仅回放合成 NEXA v1 数据帧。32 路 × 250 Hz，128 字节，有符号
+          int24，CRC-16/CCITT-FALSE。固定循环 1,000 个帧位。丢包与 CRC
+          错包互斥。触顶率按全部有效通道采样值计。时差取首末有效帧设备时间跨度减标称跨度。漂移只改变时间戳。
+        </p>
+        <p
+          data-en="Dashed traces show the clean input. The spectrum uses nominal time with zero weight at gaps. Missing data spreads power. The optional notch resets at gaps and affects both plots. CSV keeps pre-filter input-referred µV, BIN keeps received bytes including CRC errors. No hardware validation."
+        >
+          虚线为理想输入。频谱使用标称时间，缺口权重置零，会产生谱泄漏。陷波遇缺口重置，影响两张图。CSV
+          保存滤波前折算至输入端的微伏值，BIN 保存收到的字节，包含 CRC
+          错包。尚未实板验证。
+        </p>
+      </details>
+      <footer>NEXA v1 · 32 CH · 250 SPS · 24 BIT <i></i>WebDAQ v0.1</footer>
+    </main>
+    <script type="module" src="/main.ts"></script>
+  </body>
+</html>
