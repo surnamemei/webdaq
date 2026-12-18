@@ -1,5 +1,13 @@
 # WebDAQ · Reliability at the Limits
 
+[Live lab](https://surnamemei.github.io/webdaq/?lang=en) · [中文实验室](https://surnamemei.github.io/webdaq/) · [BIN diagnostics](https://surnamemei.github.io/webdaq/?lang=en#bin) · [Serial monitor](https://surnamemei.github.io/webdaq/?lang=en#serial) · [Offline HTML](https://github.com/surnamemei/webdaq/releases/latest/download/WebDAQ.html)
+
+**How much can you trust a captured signal?** Drop 1% of the frames, add 50 Hz interference or push the ADC into clipping. Compare the waveform, spectral density, coverage and error against the clean baseline.
+
+For a quick demo, open the serial monitor, click **Start simulated stream**, wait two seconds and choose **Diagnose snapshot**. The simulator and physical ports use the same parser. Files and serial bytes stay in the browser. Hardware testing is pending.
+
+Part of [Reliability at the Limits](https://surnamemei.github.io/groundinglab/series/), alongside Signal Detective and GroundingLab.
+
 采集链路可靠性实验室 v0.3。支持虚拟回放、本地 BIN 诊断与只读 Web Serial。仅在选择硬件串口时请求端口权限。模拟流与硬件流共用接收器，尚未完成实板验证。
 
 ## v0.3 · 实时串口

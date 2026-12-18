@@ -10,7 +10,7 @@ const presets: [string, string, Settings][] = [
 ]
 let p = { ...presets[3][2] },
   run = capture(p)
-let en = false,
+let en = new URLSearchParams(location.search).get('lang') === 'en',
   playing = !matchMedia('(prefers-reduced-motion: reduce)').matches
 const t = (zh: string, english: string) => (en ? english : zh)
 const knobs: [
@@ -598,8 +598,6 @@ el('eventsCsv').onclick = () => {
 }
 for (let i = 0; i < 32; i++) el('rawCh').append(new Option(ch(i), String(i)))
 el('rawCh').onchange = el('position').oninput = rawPlot
-ui()
-mode(false)
 window.onresize = () =>
   !el('serialView').hidden
     ? renderLive()
@@ -757,3 +755,10 @@ setInterval(() => {
   if (rx.state === 'reading' && !rx.waiting) rx.monitor.tick(performance.now())
   if (!document.hidden && rx.busy) renderLive()
 }, 125)
+
+ui()
+function openRoute() {
+  mode(location.hash === '#bin', location.hash === '#serial')
+}
+openRoute()
+window.addEventListener('hashchange', openRoute)
