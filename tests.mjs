@@ -57,3 +57,44 @@ assert.deepEqual(notch([2, NaN, 1]).slice(2), notch([1]))
 console.log(
   'PASS protocol, stream recovery, fault accounting, CSV, clock, notch and spectral power',
 )
+import { inspect, eventCsv, errors, maxBytes } from './inspect.ts'
+const snapshot = inspect(r.wire)
+assert.equal(snapshot.frames.length, 985)
+assert.equal(snapshot.crc, 5)
+assert.equal(snapshot.gaps, 15)
+assert.equal(snapshot.unverified, 640)
+const frame = (seq, time) => encode(seq, time, Array(32).fill(0))
+const noisy = inspect(
+  Buffer.concat([
+    Buffer.from([1, 2]),
+    frame(0xffffffff, 0xfffffffe),
+    frame(0, 2),
+    bad,
+    frame(2, 4002),
+    frame(2, 4002),
+    frame(1, 4000),
+    frame(999999, 5000),
+    ref.subarray(0, 37),
+  ]),
+)
+assert.deepEqual(
+  [
+    noisy.frames.length,
+    noisy.crc,
+    noisy.gaps,
+    noisy.duplicates,
+    noisy.jumps,
+    noisy.clock,
+    noisy.tail,
+    noisy.unverified,
+  ],
+  [6, 1, 1, 1, 2, 2, 37, 167],
+)
+assert.ok(eventCsv(noisy).includes('258,crc,1'))
+assert.equal(inspect(bad).frames.length, 0)
+assert.equal(inspect(ref).rails, 16)
+assert.throws(() => inspect(new Uint8Array(maxBytes + 1)), RangeError)
+assert.equal(errors([3, NaN, 4], [0, 100, 0]), Math.sqrt(12.5))
+console.log(
+  'PASS import, gap classification, wraps, truncation, events, paired RMSE',
+)

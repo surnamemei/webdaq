@@ -45,6 +45,55 @@ try {
     if (type === 'csv') assert.equal(bytes.toString().split('\n').length, 1001)
     else assert.equal(bytes.length, 128000)
   }
+  assert.match(await text('pairCh'), /CH32/)
+  await page.locator('#presets button').nth(3).click()
+  const pending = page.waitForEvent('download')
+  await page.click('#bin')
+  const file = fs.readFileSync(await (await pending).path())
+  await page.click('#analyze')
+  await page.click('#example')
+  assert.match(await text('stats'), /985/)
+  const upload = (buffer) =>
+    page.setInputFiles('#file', {
+      name: 'test.bin',
+      mimeType: 'application/octet-stream',
+      buffer,
+    })
+  await upload(Buffer.alloc(130))
+  await page.getByText(/没有找到/).waitFor({ timeout: 3000 })
+  assert.ok(await page.isHidden('#report'))
+  await upload(file)
+  await page.waitForSelector('#report', { timeout: 3000 })
+  assert.match(await text('stats'), /985/)
+  await page.selectOption('#rawCh', '31')
+  await page.locator('#events button').last().click()
+  assert.ok(+(await page.inputValue('#position')) > 0)
+  await page.selectOption('#kind', 'crc')
+  assert.equal(await page.locator('#events button').count(), 5)
+  await page.locator('#events button').first().click()
+  assert.match(await text('range'), /◆ SEQ/)
+  const events = page.waitForEvent('download')
+  await page.click('#eventsCsv')
+  assert.match(fs.readFileSync(await (await events).path(), 'utf8'), /,crc,1/)
+  if (process.env.SHOT)
+    await page.screenshot({
+      path: process.env.SHOT + '.diag.png',
+      fullPage: true,
+    })
+  for (const width of [320, 390, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 850 })
+    for (let i = 0; i < 2; i++) {
+      await page.click('#lang')
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        'import overflow ' + width,
+      )
+    }
+  }
+  await page.click('#virtual')
+  assert.match(await text('metrics'), /985/)
   assert.deepEqual(errors, [])
   console.log(
     'PASS offline Chrome, bilingual layout, keyboard, controls and downloads',

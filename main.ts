@@ -303,6 +303,7 @@ function draw() {
     g.fillText(f === 125 ? '125' : String(f), x(f), h - 5)
     if (f === 50) g.fillRect(x(f), 12, 1, h - 33)
   }
+  compare(c)
   const a = psd(data[c])
   const path = new Path2D()
   a.forEach((v, i) => path.lineTo(x(i / 4), y(v)))
@@ -340,24 +341,259 @@ el('reset').onclick = () => el('presets').querySelector('button')!.click()
 el('lang').onclick = () => {
   en = !en
   ui()
+  if (el('sim').hidden) diagnose()
 }
-function save(blob: Blob, name: string) {
+function save(blob: Blob, name: string, prefix = 'WebDAQ-synthetic') {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = 'WebDAQ-synthetic.' + name
+  a.download = prefix + '.' + name
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 5000)
 }
 el('csv').onclick = () =>
   save(new Blob([csv(run, p)], { type: 'text/csv' }), 'csv')
 el('bin').onclick = () => save(new Blob([run.wire]), 'bin')
-ui()
-window.onresize = draw
+
 setInterval(() => {
-  if (playing && !document.hidden) {
+  if (playing && !document.hidden && !el('sim').hidden) {
     el('seek').value = String(
       +el('seek').value >= 750 ? 0 : Math.min(750, +el('seek').value + 10),
     )
     wave()
   }
 }, 40)
+import { inspect, eventCsv, maxBytes, errors, type Report } from './inspect'
+const baseline = capture(clean)
+function compare(c: number) {
+  const ideal = run.rows.map((r) => r.clean[c])
+  const raw = run.rows.map((r) => r.values[c] ?? NaN)
+  const series = [baseline.rows.map((r) => r.values[c]), raw, notch(raw)]
+  const level = series.map((x) => psd(x)[200])
+  const rows = [
+    [
+      t('指标', 'Metric'),
+      t('基线', 'Clean'),
+      t('注入后', 'Injected'),
+      t('陷波后', 'Notched'),
+    ],
+    [
+      t('覆盖率 %', 'Valid %'),
+      '100.0',
+      ...Array(2).fill((run.valid / 10).toFixed(1)),
+    ],
+    ['RMSE µV', ...series.map((x) => errors(x, ideal).toFixed(3))],
+    ['50 Hz (dB)', ...level.map((x) => x.toFixed(1))],
+  ]
+  el('pairCh').textContent = ch(c)
+  el('pair').innerHTML = rows
+    .flatMap((row) =>
+      row.map(
+        (v, i) =>
+          '<span class="' +
+          (i === (el('filter').checked ? 3 : 2) ? 'on' : '') +
+          '">' +
+          v +
+          '</span>',
+      ),
+    )
+    .join('')
+}
+let report: Report | undefined,
+  source = '',
+  message = '',
+  ticket = 0
+const labels: Record<string, [string, string]> = {
+  crc: ['CRC 候选失败', 'CRC reject'],
+  gap: ['序号缺口', 'Sequence gaps'],
+  duplicate: ['相邻重复', 'Duplicates'],
+  jump: ['逆序或跳变', 'Reverse / jump'],
+  clock: ['时间戳重复或逆行', 'Clock repeat / reversal'],
+  rail: ['触顶采样', 'Rail hits'],
+  tail: ['尾部字节', 'Trailing bytes'],
+  valid: ['有效帧', 'Valid frames'],
+  rest: ['未验证字节', 'Unverified bytes'],
+  total: ['文件字节', 'Total bytes'],
+}
+function mode(file: boolean) {
+  el('sim').hidden = file
+  el('inspector').hidden = !file
+  el('bin').hidden = el('csv').hidden = file
+  el('analyze').setAttribute('aria-pressed', String(file))
+  el('virtual').setAttribute('aria-pressed', String(!file))
+  if (file) diagnose()
+  else draw()
+}
+let selected = -1
+function diagnose() {
+  const r = report
+  const status: Record<string, string> = {
+    size: t('超过 16 MiB 限制', 'Exceeds 16 MiB'),
+    invalid: t('没有找到通过 CRC 的完整帧', 'No complete CRC-valid frames'),
+    read: t('文件读取失败', 'Cannot read file'),
+    demo: t('虚拟回放快照', 'Virtual replay snapshot'),
+    busy: t('读取中…', 'Reading…'),
+    dense: t('同步候选过密，已停止解析', 'Too many sync candidates'),
+  }
+  el('source').textContent = [source, status[message]]
+    .filter(Boolean)
+    .join(' · ')
+  el('report').hidden = !r
+  if (!r) return
+  const values = {
+    valid: r.frames.length,
+    gap: r.gaps,
+    crc: r.crc,
+    duplicate: r.duplicates,
+    jump: r.jumps,
+    clock: r.clock,
+    rail: r.rails,
+    rest: r.unverified,
+    tail: r.tail,
+    total: r.bytes.length,
+  }
+  el('stats').innerHTML = Object.entries(values)
+    .map(([k, v]) => '<div>' + t(...labels[k]) + '<b>' + v + '</b></div>')
+    .join('')
+  const kind = el('kind').value
+  el('kind').replaceChildren(new Option(t('全部事件', 'All events'), ''))
+  const counts = new Map<string, number>()
+  for (const e of r.events) counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1)
+  for (const [k, n] of counts)
+    el('kind').append(new Option(t(...labels[k]) + ' (' + n + ')', k))
+  if (counts.has(kind)) el('kind').value = kind
+  el('events').replaceChildren()
+  if (!r.events.length)
+    el('events').textContent = t(
+      '未检测到上述异常',
+      'No listed anomalies detected',
+    )
+  for (const e of r.events) {
+    if (el('kind').value && e.kind !== el('kind').value) continue
+    if (el('events').childElementCount >= 100) break
+    const b = document.createElement('button')
+    b.textContent =
+      '@' + e.offset + ' · ' + t(...labels[e.kind]) + ' × ' + e.value
+    b.onclick = () => {
+      selected = Math.min(r.frames.length - 1, e.index)
+      el('position').value = String(Math.max(0, e.index - 100))
+      rawPlot()
+    }
+    el('events').append(b)
+  }
+  el('position').max = String(Math.max(0, r.frames.length - 250))
+  rawPlot()
+}
+function rawPlot() {
+  if (!report || el('inspector').hidden) return
+  const { g, w, h } = plot('raw'),
+    start = +el('position').value
+  const frames = report.frames.slice(start, start + 250)
+  const view = new DataView(report.bytes.buffer, report.bytes.byteOffset)
+  const values = frames.map(
+    (f) => view.getInt32(f.offset + 16 + 3 * +el('rawCh').value) >> 8,
+  )
+  const extent = Math.max(1, ...values.map(Math.abs))
+  el('extent').textContent = '±' + extent
+  el('range').textContent =
+    '#' +
+    (start + 1) +
+    '–' +
+    (start + frames.length) +
+    ' / ' +
+    report.frames.length +
+    ' · SEQ ' +
+    frames[0].seq +
+    ' → ' +
+    frames.at(-1)!.seq
+  g.fillStyle = '#263746'
+  for (let i = 1; i < 8; i++) g.fillRect(0, (h * i) / 8, w, 1)
+  for (let i = 1; i < 10; i++) g.fillRect((w * i) / 10, 0, 1, h)
+  g.beginPath()
+  g.strokeStyle = '#56e2bf'
+  g.lineWidth = 1.5
+  frames.forEach((f, i) => {
+    const x = 2 + ((w - 4) * i) / Math.max(1, frames.length - 1),
+      y = h / 2 - (values[i] / extent) * (h / 2 - 8)
+    if (f.breakBefore) {
+      g.fillStyle = '#ffb85b'
+      g.fillRect(x, 0, 1, h)
+    }
+    if (!i || f.breakBefore) g.moveTo(x, y)
+    else g.lineTo(x, y)
+    g.fillStyle = '#56e2bf'
+    g.fillRect(x - 1, y - 1, 2, 2)
+  })
+  g.stroke()
+  if (selected >= start && selected < start + frames.length) {
+    const x =
+      2 + ((w - 4) * (selected - start)) / Math.max(1, frames.length - 1)
+    g.fillStyle = '#db9dff'
+    g.fillRect(x - 1, 0, 2, h)
+    el('range').textContent += ' · ◆ SEQ ' + report.frames[selected].seq
+  }
+}
+el('kind').onchange = () => {
+  selected = -1
+  diagnose()
+}
+function analyze(bytes: Uint8Array) {
+  selected = -1
+  el('kind').value = ''
+  el('position').value = '0'
+  try {
+    report = inspect(bytes)
+    if (!report.frames.length) {
+      report = undefined
+      message = 'invalid'
+    }
+  } catch {
+    report = undefined
+    message = 'dense'
+  }
+  diagnose()
+}
+el('virtual').onclick = () => mode(false)
+el('analyze').onclick = () => mode(true)
+el('open').onclick = () => el('file').click()
+el('example').onclick = () => {
+  ticket++
+  source = ''
+  message = 'demo'
+  analyze(run.wire)
+}
+el('file').onchange = async () => {
+  const file = el('file').files?.[0]
+  if (!file) return
+  el('file').value = ''
+  const id = ++ticket
+  report = undefined
+  source = file.name
+  message = file.size > maxBytes ? 'size' : 'busy'
+  diagnose()
+  if (file.size > maxBytes) return
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    if (id === ticket) {
+      message = ''
+      analyze(bytes)
+    }
+  } catch {
+    if (id === ticket) {
+      message = 'read'
+      diagnose()
+    }
+  }
+}
+el('eventsCsv').onclick = () => {
+  if (report)
+    save(
+      new Blob([eventCsv(report)], { type: 'text/csv' }),
+      'csv',
+      'WebDAQ-events',
+    )
+}
+for (let i = 0; i < 32; i++) el('rawCh').append(new Option(ch(i), String(i)))
+el('rawCh').onchange = el('position').oninput = rawPlot
+ui()
+mode(false)
+window.onresize = () => (el('sim').hidden ? rawPlot() : draw())
