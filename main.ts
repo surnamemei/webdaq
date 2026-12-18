@@ -341,7 +341,8 @@ el('reset').onclick = () => el('presets').querySelector('button')!.click()
 el('lang').onclick = () => {
   en = !en
   ui()
-  if (el('sim').hidden) diagnose()
+  if (!el('inspector').hidden) diagnose()
+  renderLive()
 }
 function save(blob: Blob, name: string, prefix = 'WebDAQ-synthetic') {
   const a = document.createElement('a')
@@ -414,13 +415,16 @@ const labels: Record<string, [string, string]> = {
   rest: ['未验证字节', 'Unverified bytes'],
   total: ['文件字节', 'Total bytes'],
 }
-function mode(file: boolean) {
-  el('sim').hidden = file
+function mode(file: boolean, live = false) {
+  el('serialView').hidden = !live
+  el('serialTab').setAttribute('aria-pressed', String(live))
+  el('sim').hidden = file || live
   el('inspector').hidden = !file
-  el('bin').hidden = el('csv').hidden = file
+  el('bin').hidden = el('csv').hidden = file || live
   el('analyze').setAttribute('aria-pressed', String(file))
-  el('virtual').setAttribute('aria-pressed', String(!file))
-  if (file) diagnose()
+  el('virtual').setAttribute('aria-pressed', String(!file && !live))
+  if (live) renderLive()
+  else if (file) diagnose()
   else draw()
 }
 let selected = -1
@@ -596,4 +600,160 @@ for (let i = 0; i < 32; i++) el('rawCh').append(new Option(ch(i), String(i)))
 el('rawCh').onchange = el('position').oninput = rawPlot
 ui()
 mode(false)
-window.onresize = () => (el('sim').hidden ? rawPlot() : draw())
+window.onresize = () =>
+  !el('serialView').hidden
+    ? renderLive()
+    : el('sim').hidden
+      ? rawPlot()
+      : draw()
+import { Receiver, demoPort, type Port, type State } from './live'
+const rx = new Receiver()
+const serial = (
+  navigator as Navigator & { serial?: { requestPort(): Promise<Port> } }
+).serial
+const states: Record<State, [string, string]> = {
+  idle: ['未连接', 'Idle'],
+  selecting: ['选择串口中', 'Selecting'],
+  opening: ['连接中', 'Opening'],
+  reading: ['接收中', 'Receiving'],
+  stopping: ['正在关闭', 'Closing'],
+  stopped: ['已停止', 'Stopped'],
+  lost: ['连接中断，请重连', 'Disconnected · retry'],
+  cancelled: ['已取消选择', 'Selection cancelled'],
+  error: [
+    '连接失败，请检查端口与权限',
+    'Open failed · check port and permissions',
+  ],
+  closeError: ['端口关闭失败，请检查连接', 'Close failed · check connection'],
+}
+function renderLive() {
+  const status = rx.waiting
+    ? t('等待数据', 'Waiting for data')
+    : t(...states[rx.state])
+  const name = (demo: boolean) =>
+    demo ? t('模拟串口', 'Simulation') : t('硬件串口', 'Hardware')
+  const active = rx.busy ? '● ' + name(rx.activeDemo) + ' · ' + status : ''
+  if (el('active').textContent !== active) el('active').textContent = active
+  if (el('serialView').hidden) return
+  const m = rx.monitor,
+    r = m.ring
+  const baud = el('baud')
+  const valid = baud.validity.valid && baud.valueAsNumber > 0
+  baud.disabled = rx.busy
+  el('connect').disabled = rx.busy || !serial || !valid
+  el('retry').disabled = rx.busy || !rx.port || !valid
+  el('stop').disabled = rx.state !== 'reading'
+  el('demo').disabled = rx.busy
+  el('liveSave').disabled = el('freeze').disabled = !r.length
+  const stateText =
+    status +
+    (['error', 'lost'].includes(rx.state) && rx.error ? ' · ' + rx.error : '')
+  if (el('state').textContent !== stateText) el('state').textContent = stateText
+  el('unsupported').textContent = serial
+    ? ''
+    : t(
+        '当前环境没有 Web Serial，可使用模拟串口。建议通过 localhost 或 HTTPS 在桌面 Chrome 打开。',
+        'Web Serial unavailable. Use the simulator or desktop Chrome on localhost or HTTPS.',
+      )
+  el('bandwidth').textContent = valid
+    ? t('普通 UART 理论上限 ', 'UART ceiling ') +
+      (baud.valueAsNumber / 1280).toFixed(1) +
+      t(
+        ' 帧/秒 · 250 帧/秒至少需 320000 baud。USB 虚拟串口可能忽略此设置。',
+        ' frames/s · 250 fps requires ≥320000 baud. USB virtual ports may ignore this setting.',
+      )
+    : t('请输入 1 到 12000000 的整数', 'Enter an integer from 1 to 12000000')
+  el('origin').textContent = r.length
+    ? name(rx.demo) +
+      (rx.waiting ? t(' · 上次会话', ' · previous session') : '')
+    : t('尚无数据', 'No bytes yet')
+  el('fill').value = String(r.length)
+  el('bufferInfo').textContent =
+    r.length +
+    ' / 1048576 B · ' +
+    t('已覆盖 ', 'Overwritten ') +
+    (r.total - r.length) +
+    ' B'
+  const stats = [
+    [
+      t('接收速率', 'RX rate'),
+      (
+        (rx.state === 'reading' && !rx.waiting ? m.bytesPerSecond : 0) / 1024
+      ).toFixed(1) + ' KiB/s',
+    ],
+    [
+      t('有效帧率', 'Valid fps'),
+      (rx.state === 'reading' && !rx.waiting ? m.fps : 0).toFixed(1) + ' fps',
+    ],
+    [t('有效帧', 'Valid frames'), m.valid],
+    [t('序号缺口', 'Sequence gaps'), m.gaps],
+    [t('CRC 候选失败', 'CRC rejects'), m.parser.rejected],
+  ]
+  el('liveStats').innerHTML = stats
+    .map(([k, v]) => '<div>' + k + '<b>' + v + '</b></div>')
+    .join('')
+  const { g, w, h } = plot('trace')
+  const frames = m.samples,
+    c = +el('liveCh').value
+  const extent = Math.max(1, ...frames.map((f) => Math.abs(f.counts[c])))
+  el('liveRange').textContent = frames.length ? '±' + extent : '—'
+  el('liveSeq').textContent =
+    (frames.length
+      ? 'SEQ ' + frames[0].seq + ' → ' + frames.at(-1)!.seq + ' · '
+      : '') +
+    t('重复或跳变 ', 'Repeats / jumps ') +
+    m.jumps +
+    ' · RX ' +
+    r.total +
+    ' B'
+  g.fillStyle = '#263746'
+  for (let i = 1; i < 8; i++) g.fillRect(0, (h * i) / 8, w, 1)
+  for (let i = 1; i < 10; i++) g.fillRect((w * i) / 10, 0, 1, h)
+  g.beginPath()
+  g.strokeStyle = '#56e2bf'
+  g.lineWidth = 1.6
+  frames.forEach((f, i) => {
+    const x = 2 + ((w - 4) * i) / 249,
+      y = h / 2 - (f.counts[c] / extent) * (h / 2 - 10)
+    if (f.broken) {
+      g.fillStyle = '#ffb85b'
+      g.fillRect(x, 0, 1, h)
+    }
+    if (!i || f.broken) g.moveTo(x, y)
+    else g.lineTo(x, y)
+    g.fillStyle = '#56e2bf'
+    g.fillRect(x - 1, y - 1, 2, 2)
+  })
+  g.stroke()
+}
+el('serialTab').onclick = () => mode(false, true)
+for (let i = 0; i < 32; i++) el('liveCh').append(new Option(ch(i), String(i)))
+el('liveCh').onchange = el('baud').oninput = renderLive
+function start(select: () => Promise<Port>, demo = false) {
+  void rx.start(select, el('baud').valueAsNumber, demo).finally(renderLive)
+  renderLive()
+}
+el('demo').onclick = () => start(async () => demoPort(), true)
+el('connect').onclick = () => start(() => serial!.requestPort())
+el('retry').onclick = () => start(async () => rx.port!)
+el('stop').onclick = () => {
+  void rx.stop()
+  renderLive()
+}
+el('liveSave').onclick = () =>
+  save(
+    new Blob([rx.monitor.ring.snapshot()]),
+    'bin',
+    rx.demo ? 'WebDAQ-demo' : 'WebDAQ-serial',
+  )
+el('freeze').onclick = () => {
+  ticket++
+  source = rx.demo ? 'WebDAQ · SIM' : 'WebDAQ · RX'
+  message = ''
+  mode(true)
+  analyze(rx.monitor.ring.snapshot())
+}
+setInterval(() => {
+  if (rx.state === 'reading' && !rx.waiting) rx.monitor.tick(performance.now())
+  if (!document.hidden && rx.busy) renderLive()
+}, 125)

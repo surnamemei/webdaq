@@ -98,3 +98,75 @@ assert.equal(errors([3, NaN, 4], [0, 100, 0]), Math.sqrt(12.5))
 console.log(
   'PASS import, gap classification, wraps, truncation, events, paired RMSE',
 )
+import { Ring, Monitor, Receiver } from './live.ts'
+for (const size of [1, 7, 128, 1000]) {
+  const ring = new Ring(size)
+  let input = Buffer.alloc(0)
+  for (const n of [0, 1, 5, 3, 300, 92, 511, 2048, 7]) {
+    const chunk = Buffer.from(
+      Array.from({ length: n }, (_, i) => (i * 3 + input.length) % 251),
+    )
+    input = Buffer.concat([input, chunk])
+    ring.write(chunk)
+    assert.deepEqual(Buffer.from(ring.snapshot()), input.subarray(-size))
+    assert.equal(ring.total, input.length)
+  }
+}
+const monitor = new Monitor(0)
+for (let i = 0; i < r.wire.length; i += 73)
+  monitor.push(r.wire.subarray(i, i + 73))
+monitor.tick(1200)
+assert.equal(monitor.bytesPerSecond, 105600)
+assert.equal(monitor.fps, 985 / 1.2)
+assert.equal(monitor.samples.length, 250)
+assert.equal(monitor.gaps, 15)
+assert.equal(monitor.parser.rejected, 5)
+monitor.tick(2300)
+assert.equal(monitor.fps, 0)
+assert.deepEqual(monitor.ring.snapshot(), r.wire)
+const rec = new Receiver()
+let closes = 0,
+  controller
+const serial = {
+  readable: null,
+  async open(options) {
+    assert.equal(options.baudRate, 460800)
+    this.readable = new ReadableStream({
+      start(c) {
+        controller = c
+      },
+    })
+  },
+  async close() {
+    assert.equal(this.readable.locked, false)
+    closes++
+  },
+}
+const wait = () => new Promise((resolve) => setTimeout(resolve, 0))
+const first = rec.start(async () => serial, 460800)
+await wait()
+controller.enqueue(ref.subarray(0, 20))
+await wait()
+controller.error(new Error('unplugged'))
+await first
+assert.equal(rec.state, 'lost')
+assert.equal(rec.monitor.ring.total, 20)
+await rec.start(async () => {
+  throw new DOMException('cancel', 'NotFoundError')
+}, 460800)
+assert.equal(rec.state, 'cancelled')
+assert.equal(rec.port, serial)
+const second = rec.start(async () => rec.port, 460800)
+await wait()
+assert.equal(rec.monitor.ring.total, 20)
+controller.enqueue(ref)
+await wait()
+assert.equal(rec.monitor.valid, 1)
+assert.equal(rec.monitor.ring.total, 128)
+await rec.stop()
+await second
+assert.equal(rec.state, 'stopped')
+assert.equal(closes, 2)
+console.log(
+  'PASS ring wrap, fragmented input, rate, disconnect, cancel, reconnect and stop',
+)

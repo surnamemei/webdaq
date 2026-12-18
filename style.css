@@ -402,3 +402,50 @@ summary:focus-visible {
     font-size: 12px;
   }
 }
+#baud {
+  width: 110px;
+  color: inherit;
+  background: #101924;
+  border: 1px solid var(--line);
+  padding: 8px;
+  border-radius: 6px;
+}
+#connect {
+  background: var(--mint);
+  color: #081b1b;
+}
+button:disabled,
+#connect:disabled {
+  opacity: 0.46;
+  cursor: default;
+}
+#serialView progress {
+  width: 100%;
+  margin: 16px 0 0;
+  accent-color: var(--mint);
+}
+#serialView aside .bar {
+  margin: 16px 0;
+}
+#serialView article {
+  margin-bottom: 16px;
+}
+#serialView .card {
+  min-width: 0;
+}
+#active,
+#state {
+  font: 13px monospace;
+  overflow-wrap: anywhere;
+}
+#unsupported {
+  color: #ffb85b;
+}
+@media (max-width: 520px) {
+  .tabs {
+    gap: 5px;
+  }
+  .tabs button {
+    padding: 7px 5px;
+  }
+}

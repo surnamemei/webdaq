@@ -24,7 +24,83 @@
       <nav class="tabs">
         <button id="virtual" data-en="Virtual replay">虚拟回放</button
         ><button id="analyze" data-en="BIN diagnostics">BIN 链路诊断</button>
+        <button id="serialTab" data-en="Live serial">实时串口</button
+        ><strong id="active"></strong>
       </nav>
+      <div id="serialView" hidden>
+        <section>
+          <div>
+            <div class="eyebrow">WEB SERIAL / NEXA v1 · RX ONLY</div>
+            <h1 data-en="Live acquisition">实时采集</h1>
+          </div>
+          <i></i>
+          <button id="demo" data-en="Start simulated stream">
+            启动模拟串口</button
+          ><button id="connect" data-en="Select port">选择串口</button
+          ><button id="stop" data-en="Stop">停止</button>
+        </section>
+        <div class="bar">
+          <label
+            ><span data-en="Baud rate">波特率</span
+            ><input
+              id="baud"
+              type="number"
+              min="1"
+              max="12000000"
+              step="1"
+              value="115200" /></label
+          ><span>8N1</span>
+          <button id="retry" data-en="Reconnect">重连原串口</button><i></i
+          ><strong id="state" role="status"></strong>
+        </div>
+        <p id="bandwidth"></p>
+        <p id="unsupported"></p>
+        <div class="stats" id="liveStats"></div>
+        <article>
+          <div class="card">
+            <div class="bar">
+              <h2 data-en="Raw ADC counts">原始 ADC 计数</h2>
+              <select id="liveCh" aria-label="实时通道 / Live channel"></select
+              ><i></i><strong id="liveRange"></strong>
+            </div>
+            <canvas id="trace" role="img" aria-label="Live ADC"></canvas>
+            <p id="liveSeq"></p>
+            <p
+              data-en="Last 250 valid frames in receive order. Orange marks a sequence discontinuity. CRC failures may overlap with gaps."
+            >
+              按接收顺序显示最近 250 个有效帧。橙线标出序号不连续处。CRC
+              失败可能与序号缺口重叠。
+            </p>
+          </div>
+          <aside class="card">
+            <h2 data-en="Raw byte ring">原始字节环形缓冲</h2>
+            <p id="origin"></p>
+            <progress
+              id="fill"
+              max="1048576"
+              value="0"
+              aria-label="Buffer"
+            ></progress>
+            <p id="bufferInfo"></p>
+            <div class="bar">
+              <button id="freeze" data-en="Diagnose snapshot">诊断快照</button
+              ><button id="liveSave">↓ BIN</button>
+            </div>
+            <p
+              data-en="Only the latest 1 MiB is retained. Save before restarting. New bytes from a new session replace the old buffer. Switching tabs keeps reception running."
+            >
+              仅保留最近 1
+              MiB。重新开始前请先保存，新会话收到首批数据后将替换旧缓冲。切换页面后仍会继续接收。
+            </p>
+          </aside>
+        </article>
+        <p
+          data-en="The device must already be streaming. No commands are sent. After a disconnect, reconnect or select the port again. The simulator skips one frame per 100 slots and corrupts one per 200."
+        >
+          设备需已在发送数据，页面不发送指令。断开后可重连或重新选择串口。模拟串口每
+          100 个帧位丢 1 帧，每 200 个帧位破坏 1 帧。
+        </p>
+      </div>
       <div id="inspector" hidden>
         <section>
           <div>
@@ -218,7 +294,7 @@
           </p>
         </details>
       </div>
-      <footer>NEXA v1 · 32 CH · 250 SPS · 24 BIT <i></i>WebDAQ v0.2</footer>
+      <footer>NEXA v1 · 32 CH · 250 SPS · 24 BIT <i></i>WebDAQ v0.3</footer>
     </main>
     <script type="module" src="/main.ts"></script>
   </body>

@@ -1,6 +1,6 @@
 {
   "name": "webdaq",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "postbuild": "node offline.mjs",
     "test": "node tests.mjs",
-    "smoke": "node smoke.mjs"
+    "smoke": "node smoke.mjs",
+    "endurance": "node endurance.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.66.1",
